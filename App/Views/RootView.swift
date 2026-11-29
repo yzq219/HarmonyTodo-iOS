@@ -111,8 +111,10 @@ struct HomeView: View {
                                 let width = geometry.size.width + 32
                                 page(index)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .offset(x: index == model.tab ? 0 : index < model.tab ? -width : width)
+                                    // Visibility switches instantly (no fade), so the two pages slide side by side like a pager.
                                     .opacity(index == model.tab || index == model.previousTab ? 1 : 0)
+                                    .animation(nil, value: model.tab)
+                                    .offset(x: index == model.tab ? 0 : index < model.tab ? -width : width)
                                     .allowsHitTesting(index == model.tab)
                                     .accessibilityHidden(index != model.tab)
                             }
