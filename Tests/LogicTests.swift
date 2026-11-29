@@ -137,6 +137,41 @@ final class LedgerPlanTests: XCTestCase {
     }
 }
 
+final class MigrationTests: XCTestCase {
+    func testMergeCopiesRecordsWithoutOverwriting() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("merge-\(newId())", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let oldPath = folder.appendingPathComponent("old.db").path
+        let old = try SQLiteDatabase(path: oldPath)
+        try Repository.createSchema(old)
+        try old.execute("INSERT INTO task(id, title, status, ddl, version, payload) VALUES ('a', '旧任务', 0, NULL, 1, '{}')")
+        try old.execute("INSERT INTO memo(id, version, updated_at, payload) VALUES ('m', 1, 0, '{}')")
+        let fresh = try SQLiteDatabase(path: folder.appendingPathComponent("new.db").path)
+        try Repository.createSchema(fresh)
+        XCTAssertEqual(Repository.recordCount(fresh), 0)
+        XCTAssertTrue(try Repository.merge(from: oldPath, into: fresh))
+        XCTAssertEqual(Repository.recordCount(fresh), 2)
+        XCTAssertEqual(try fresh.query("SELECT title FROM task WHERE id = 'a'").first?.first?.text, "旧任务")
+        // A second merge changes nothing and the database stays usable.
+        XCTAssertTrue(try Repository.merge(from: oldPath, into: fresh))
+        XCTAssertEqual(Repository.recordCount(fresh), 2)
+        try fresh.execute("INSERT INTO course(id, version, payload) VALUES ('c', 1, '{}')")
+        XCTAssertEqual(Repository.recordCount(fresh), 3)
+    }
+
+    func testMergeOfEmptyDatabaseCopiesNothing() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("merge-\(newId())", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let oldPath = folder.appendingPathComponent("old.db").path
+        try Repository.createSchema(try SQLiteDatabase(path: oldPath))
+        let fresh = try SQLiteDatabase(path: folder.appendingPathComponent("new.db").path)
+        try Repository.createSchema(fresh)
+        XCTAssertFalse(try Repository.merge(from: oldPath, into: fresh))
+    }
+}
+
 final class BackupTests: XCTestCase {
     func testDecodesOlderPayloads() throws {
         let json = "{\"format\":\"HarmonyTodo\",\"schemaVersion\":5,\"tasks\":[{\"id\":\"x\",\"title\":\"旧任务\",\"ddl\":1700000000000,\"reminderOffsets\":[0],\"repeatRule\":null}],\"images\":[]}"

@@ -20,6 +20,15 @@ final class Repository {
         let url = AppGroup.container.appendingPathComponent("todo.db")
         let opened = try SQLiteDatabase(path: url.path)
         if opened.userVersion > Repository.schemaVersion { throw AppError("数据由较新版本创建，请更新应用") }
+        try Repository.createSchema(opened)
+        Repository.adoptLocalData(into: opened)
+        database = opened
+        return opened
+    }
+
+    static let tables = ["task", "task_log", "completion_day", "category", "memo", "ledger_entry", "course"]
+
+    static func createSchema(_ opened: SQLiteDatabase) throws {
         try opened.execute("CREATE TABLE IF NOT EXISTS task (id TEXT PRIMARY KEY, title TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, ddl INTEGER, version INTEGER NOT NULL, payload TEXT NOT NULL)")
         try opened.execute("CREATE INDEX IF NOT EXISTS idx_task_status_ddl ON task(status, ddl)")
         try opened.execute("CREATE TABLE IF NOT EXISTS task_log (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, completed_at INTEGER NOT NULL, ddl_at INTEGER, after_version INTEGER NOT NULL, snapshot TEXT NOT NULL)")
@@ -32,8 +41,69 @@ final class Repository {
         try opened.execute("CREATE INDEX IF NOT EXISTS idx_ledger_day ON ledger_entry(day)")
         try opened.execute("CREATE TABLE IF NOT EXISTS course (id TEXT PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL)")
         try opened.setUserVersion(Repository.schemaVersion)
-        database = opened
-        return opened
+    }
+
+    static func recordCount(_ database: SQLiteDatabase, schema: String = "main") -> Int {
+        tables.reduce(0) { total, table in
+            total + ((try? database.query("SELECT COUNT(*) FROM \(schema).\(table)"))?.first?.first?.int ?? 0)
+        }
+    }
+
+    /// Copies every record from another database file with the same schema; returns false when nothing was copied.
+    @discardableResult
+    static func merge(from path: String, into database: SQLiteDatabase) throws -> Bool {
+        try database.execute("ATTACH DATABASE ? AS legacy", [.text(path)])
+        var copied = false
+        do {
+            if recordCount(database, schema: "legacy") > 0 {
+                try database.execute("BEGIN IMMEDIATE")
+                do {
+                    for table in tables { try database.execute("INSERT OR IGNORE INTO main.\(table) SELECT * FROM legacy.\(table)") }
+                    try database.execute("COMMIT")
+                    copied = true
+                } catch {
+                    try? database.execute("ROLLBACK")
+                    throw error
+                }
+            }
+        } catch {
+            try? database.execute("DETACH DATABASE legacy")
+            throw error
+        }
+        try? database.execute("DETACH DATABASE legacy")
+        return copied
+    }
+
+    /// When the app first ran without an App Group (signed without the entitlement) and is later signed with one,
+    /// its data sits in the app's own storage. The first launch with the group moves it into the shared store,
+    /// but only while the shared store is still empty, so nothing is ever overwritten.
+    static func adoptLocalData(into database: SQLiteDatabase) {
+        guard AppGroup.isShared else { return }
+        let manager = FileManager.default
+        let local = AppGroup.localContainer
+        let legacy = local.appendingPathComponent("todo.db")
+        guard manager.fileExists(atPath: legacy.path), recordCount(database) == 0 else { return }
+        guard (try? merge(from: legacy.path, into: database)) == true else { return }
+        let oldImages = local.appendingPathComponent("note-images", isDirectory: true)
+        if let names = try? manager.contentsOfDirectory(atPath: oldImages.path) {
+            let target = Attachments.directory
+            for name in names where !manager.fileExists(atPath: target.appendingPathComponent(name).path) {
+                try? manager.copyItem(at: oldImages.appendingPathComponent(name), to: target.appendingPathComponent(name))
+            }
+        }
+        let shared = AppGroup.defaults
+        for key in ["show_completed", "theme_mode", "week_start_day", "widget_task_count", "default_reminder_offsets",
+                    "timetable_first_monday", "timetable_max_weeks", "timetable_periods", "timetable_ai_base_url", "timetable_ai_model"] {
+            if shared.object(forKey: key) == nil, let value = UserDefaults.standard.object(forKey: key) { shared.set(value, forKey: key) }
+        }
+        // The old file stays as a backup under a new name, so it is never imported twice.
+        let stamp = nowMs()
+        for suffix in ["", "-wal", "-shm"] {
+            let source = local.appendingPathComponent("todo.db" + suffix)
+            if manager.fileExists(atPath: source.path) {
+                try? manager.moveItem(at: source, to: local.appendingPathComponent("todo.db.migrated-\(stamp)" + suffix))
+            }
+        }
     }
 
     func open() throws { _ = try db() }

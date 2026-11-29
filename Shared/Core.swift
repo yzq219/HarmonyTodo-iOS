@@ -138,7 +138,11 @@ enum AppGroup {
     }
 
     static var container: URL {
-        if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) { return url }
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) ?? localContainer
+    }
+
+    /// The app's own storage, used when there is no App Group.
+    static var localContainer: URL {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
