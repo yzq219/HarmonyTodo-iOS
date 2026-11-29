@@ -1,0 +1,105 @@
+name: XixiTodo
+options:
+  bundleIdPrefix: com.yzq219
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.5.0"
+    CURRENT_PROJECT_VERSION: "37"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  XixiTodo:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yzq219.xixitodo
+        PRODUCT_NAME: XixiTodo
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: 汐汐Todo
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: 汐汐Todo
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleLocalizations: [zh-Hans]
+        CFBundleAllowMixedLocalizations: true
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        NSPhotoLibraryUsageDescription: 选择图片作为备注附件，或选择课表截图进行识别。
+        CFBundleURLTypes:
+          - CFBundleURLName: com.yzq219.xixitodo
+            CFBundleURLSchemes: [xixitodo]
+    entitlements:
+      path: App/XixiTodo.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.yzq219.xixitodo]
+    dependencies:
+      - target: XixiWidgets
+  XixiWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yzq219.xixitodo.widgets
+        PRODUCT_NAME: XixiWidgets
+        SKIP_INSTALL: YES
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: 汐汐Todo
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: XPC!
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleDevelopmentRegion: zh-Hans
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/XixiWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.yzq219.xixitodo]
+  XixiTodoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+      - path: Shared
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.yzq219.xixitodo.tests
+schemes:
+  XixiTodo:
+    build:
+      targets:
+        XixiTodo: all
+    test:
+      targets:
+        - XixiTodoTests

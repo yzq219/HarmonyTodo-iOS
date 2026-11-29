@@ -1,0 +1,68 @@
+name: Build IPA
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
+          echo "Simulator: $DEVICE"
+          xcodebuild test -project XixiTodo.xcodeproj -scheme XixiTodo -destination "id=$DEVICE" \
+            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E 'error:|warning: unre|Test Case .* failed|Executed|TEST (SUCCEEDED|FAILED)' || true
+          grep -q 'TEST SUCCEEDED' test.log
+
+      - name: Build unsigned archive
+        run: |
+          set -o pipefail
+          xcodebuild archive -project XixiTodo.xcodeproj -scheme XixiTodo -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/XixiTodo.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee build.log | grep -E 'error:|ARCHIVE (SUCCEEDED|FAILED)' || true
+          grep -q 'ARCHIVE SUCCEEDED' build.log
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R "$RUNNER_TEMP/XixiTodo.xcarchive/Products/Applications/XixiTodo.app" Payload/
+          zip -qry XixiTodo-unsigned.ipa Payload
+          ls -lh XixiTodo-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: XixiTodo-unsigned-ipa
+          path: XixiTodo-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            test.log
+            build.log
+          if-no-files-found: ignore
