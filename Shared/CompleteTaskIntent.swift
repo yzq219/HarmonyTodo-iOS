@@ -35,3 +35,34 @@ struct CompleteTaskIntent: AppIntent {
         return .result()
     }
 }
+
+/// The ↻ button on the to-do widget: reads the data again right away.
+struct RefreshWidgetsIntent: AppIntent {
+    static var title: LocalizedStringResource = "刷新小组件"
+    static var openAppWhenRun: Bool = false
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+/// The widget notes when it last read the data, so the app can show whether the widget is keeping up.
+enum WidgetHeartbeat {
+    private static let key = "widget_heartbeat_todo"
+
+    static func record(pending: Int) {
+        AppGroup.defaults.set([nowMs(), pending], forKey: key)
+    }
+
+    static var summary: String {
+        guard AppGroup.isShared else { return "" }
+        guard let values = AppGroup.defaults.array(forKey: key) as? [Int], values.count == 2 else {
+            return "待办小组件还没有刷新过。添加小组件后仍是这样，说明它和 App 不在同一个 App Group。"
+        }
+        let p = Clock.parts(values[0])
+        return "待办小组件上次刷新：\(p.month)月\(p.day)日 \(pad2(p.hour)):\(pad2(p.minute)):\(pad2(p.second))，读到 \(values[1]) 项待办"
+    }
+}

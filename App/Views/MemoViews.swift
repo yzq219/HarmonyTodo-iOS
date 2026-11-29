@@ -237,6 +237,10 @@ struct SettingsView: View {
                 Text(AppGroup.status).font(.system(size: 12))
                     .foregroundStyle(AppGroup.isShared ? Palette.textSecondary : Palette.warning)
                     .textSelection(.enabled)
+                if !WidgetHeartbeat.summary.isEmpty {
+                    Text(WidgetHeartbeat.summary).font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
+                        .textSelection(.enabled)
+                }
             }
         }
         .disabled(model.busy)

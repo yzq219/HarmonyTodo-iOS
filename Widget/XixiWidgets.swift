@@ -47,6 +47,7 @@ struct TodoProvider: TimelineProvider {
     // Countdown texts change over time, so the timeline precomputes the next wake-ups from the same data.
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodoEntry>) -> Void) {
         let (tasks, count) = load()
+        WidgetHeartbeat.record(pending: tasks.filter { $0.status == 0 }.count)
         let start = nowMs()
         var time = start
         var entries: [TodoEntry] = []
@@ -71,6 +72,12 @@ struct TodoWidgetView: View {
             HStack {
                 Text("待办 \(entry.data.total)").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textPrimary)
                 Spacer()
+                Button(intent: RefreshWidgetsIntent()) {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.accent)
+                        .frame(width: 26, height: 20)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("刷新")
             }
             if !entry.data.notice.isEmpty {
                 Text(entry.data.notice).font(.system(size: 11)).foregroundStyle(Palette.warning).lineLimit(1)

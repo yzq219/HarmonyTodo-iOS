@@ -148,6 +148,9 @@ final class AppModel: ObservableObject {
     func background() {
         refreshTimer?.invalidate()
         flushPendingComplete()
+        // Reloads requested while the app was open can be deferred; leaving for the home screen is the
+        // moment the widgets are about to be seen.
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func reload() throws {
