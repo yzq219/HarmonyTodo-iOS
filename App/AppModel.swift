@@ -267,6 +267,12 @@ final class AppModel: ObservableObject {
         switch url.host ?? "" {
         case "memos":
             path = []; tab = 2
+        case "calendar":
+            path = []; tab = 1; historyRevision += 1
+        case "ledger":
+            path = []; tab = 3
+        case "settings":
+            path = [.settings]
         case "timetable":
             path = []; tab = 4; timetableOpenSignal += 1
         case "task":

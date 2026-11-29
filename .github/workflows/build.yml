@@ -34,6 +34,38 @@ jobs:
           xcodebuild test -project XixiTodo.xcodeproj -scheme XixiTodo -destination "id=$DEVICE" \
             CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E 'error:|warning: unre|Test Case .* failed|Executed|TEST (SUCCEEDED|FAILED)' || true
           grep -q 'TEST SUCCEEDED' test.log
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+
+      - name: Launch in simulator and take screenshots
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path '*Debug-iphonesimulator/XixiTodo.app' | head -1)
+          echo "App: $APP"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p screenshots
+          for mode in light dark; do
+            xcrun simctl ui "$DEVICE" appearance $mode
+            xcrun simctl terminate "$DEVICE" com.yzq219.xixitodo || true
+            xcrun simctl launch "$DEVICE" com.yzq219.xixitodo -seedDemo
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "screenshots/$mode-0-todo.png"
+            for page in calendar memos ledger timetable settings; do
+              xcrun simctl openurl "$DEVICE" "xixitodo://$page"
+              sleep 3
+              xcrun simctl io "$DEVICE" screenshot "screenshots/$mode-$page.png"
+            done
+          done
+          # The app must still be running after visiting every page.
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -q xixitodo
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
 
       - name: Build unsigned archive
         run: |

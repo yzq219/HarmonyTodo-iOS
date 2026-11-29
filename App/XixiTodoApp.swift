@@ -34,7 +34,12 @@ struct XixiTodoApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .onAppear { if !model.ready { model.initialize() } }
+                .onAppear {
+                    #if DEBUG
+                    if DemoData.requested { DemoData.seedIfEmpty() }
+                    #endif
+                    if !model.ready { model.initialize() }
+                }
         }
     }
 }
