@@ -234,12 +234,9 @@ struct SettingsView: View {
             Section {
                 Text(version.isEmpty ? "汐汐Todo · 数据仅保存在本机" : "汐汐Todo 版本 \(version) · 数据仅保存在本机")
                     .font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                Text(AppGroup.status).font(.system(size: 12))
-                    .foregroundStyle(AppGroup.isShared ? Palette.textSecondary : Palette.warning)
-                    .textSelection(.enabled)
-                if !WidgetHeartbeat.summary.isEmpty {
-                    Text(WidgetHeartbeat.summary).font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                        .textSelection(.enabled)
+                // Only shown when something needs fixing; WidgetHeartbeat.summary is kept for diagnosis.
+                if !AppGroup.isShared {
+                    Text(AppGroup.status).font(.system(size: 12)).foregroundStyle(Palette.warning).textSelection(.enabled)
                 }
             }
         }
