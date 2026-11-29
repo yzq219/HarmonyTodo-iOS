@@ -5,6 +5,13 @@ import Foundation
 enum DemoData {
     static var requested: Bool { ProcessInfo.processInfo.arguments.contains("-seedDemo") }
 
+    /// `-page memos` opens that page on launch, like the deep link xixitodo://memos.
+    static var startPage: URL? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-page"), index + 1 < arguments.count else { return nil }
+        return URL(string: "\(DeepLink.scheme)://\(arguments[index + 1])")
+    }
+
     static func seedIfEmpty() {
         let repo = Repository.shared
         guard (try? repo.open()) != nil, (try? repo.tasks())?.isEmpty ?? false else { return }

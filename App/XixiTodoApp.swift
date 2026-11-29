@@ -39,6 +39,9 @@ struct XixiTodoApp: App {
                     if DemoData.requested { DemoData.seedIfEmpty() }
                     #endif
                     if !model.ready { model.initialize() }
+                    #if DEBUG
+                    if let page = DemoData.startPage { model.accept(page) }
+                    #endif
                 }
         }
     }
