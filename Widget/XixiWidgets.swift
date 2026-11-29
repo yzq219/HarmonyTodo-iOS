@@ -228,9 +228,63 @@ struct TimetableProvider: TimelineProvider {
 }
 
 struct TimetableWidgetView: View {
+    @Environment(\.widgetFamily) private var family
     let entry: TimetableEntry
 
     var body: some View {
+        switch family {
+        case .systemSmall: compact(limit: 2, showTime: false)
+        case .systemMedium: compact(limit: 2, showTime: true)
+        default: large
+        }
+    }
+
+    private var emptyText: String { entry.data.ready ? entry.data.message : "" }
+
+    /// Small and medium sizes: today's remaining classes, one line of name and one of time and room.
+    private func compact(limit: Int, showTime: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(entry.data.ready ? entry.data.title : "正在读取课表…")
+                .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            if entry.data.rows.isEmpty {
+                Spacer(minLength: 0)
+                Text(emptyText).font(.system(size: 15)).foregroundStyle(Palette.textSecondary)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                Spacer(minLength: 0)
+            } else {
+                ForEach(entry.data.rows.prefix(limit)) { row in
+                    HStack(spacing: 8) {
+                        if showTime {
+                            VStack(spacing: 1) {
+                                Text(row.start).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                                Text(row.end).font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
+                            }
+                            .frame(width: 42)
+                        }
+                        RoundedRectangle(cornerRadius: 2).fill(Color(hex: row.color)).frame(width: 4, height: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                            Text(showTime ? "\(row.location) · \(row.teachers)" : "\(row.start) · \(row.location)")
+                                .font(.system(size: 11)).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 5).padding(.horizontal, 8)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityElement(children: .combine)
+                }
+                if entry.data.rows.count > limit {
+                    Text("之后还有 \(entry.data.rows.count - limit) 节").font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .containerBackground(for: .widget) { WidgetBackground() }
+        .widgetURL(DeepLink.timetable)
+    }
+
+    private var large: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.data.ready ? entry.data.title : "正在读取课表…")
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary).lineLimit(1)
@@ -277,6 +331,6 @@ struct TimetableWidget: Widget {
         }
         .configurationDisplayName("今日课表")
         .description("显示今天还没上完的课。")
-        .supportedFamilies([.systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

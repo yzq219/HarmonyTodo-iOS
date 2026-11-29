@@ -1,7 +1,6 @@
 import PhotosUI
 import SwiftUI
 
-private let rowHeight: CGFloat = 56
 private let leftWidth: CGFloat = 44
 
 // MARK: - Week view
@@ -105,9 +104,11 @@ struct TimetablePage: View {
                 } else {
                     GeometryReader { geometry in
                         let column = max(30, (geometry.size.width - leftWidth) / 7)
+                        // The whole day fits on one screen; short screens scroll instead of squeezing rows.
+                        let row = max(44, (geometry.size.height - 48) / CGFloat(TimetablePlan.periodCount))
                         VStack(spacing: 0) {
                             header(column)
-                            grid(column)
+                            grid(column, row: row)
                         }
                         .offset(x: swipeOffset)
                         .simultaneousGesture(DragGesture(minimumDistance: 16)
@@ -180,7 +181,7 @@ struct TimetablePage: View {
         .frame(height: 48)
     }
 
-    private func grid(_ column: CGFloat) -> some View {
+    private func grid(_ column: CGFloat, row rowHeight: CGFloat) -> some View {
         var items: [CourseOccurrence] = []
         for day in 1...7 { items += TimetablePlan.occurrences(model.courses, viewWeek, day) }
         return ScrollViewReader { proxy in
@@ -220,25 +221,20 @@ struct TimetablePage: View {
                             .accessibilityLabel("新建课程")
                         }
                         ForEach(items, id: \.self) { item in
-                            block(item, column: column)
+                            block(item, column: column, row: rowHeight)
                         }
                     }
                     .frame(width: column * 7, height: rowHeight * CGFloat(TimetablePlan.periodCount))
                 }
-                Color.clear.frame(height: model.undoable != nil ? 150 : 70)
+                if model.undoable != nil { Color.clear.frame(height: 84) }
             }
             .onChange(of: scrollRequest) { _, _ in
-                let period = TimetablePlan.initialScrollPeriod(nowMs())
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { proxy.scrollTo("period-\(period)", anchor: .top) }
-            }
-            .onAppear {
-                let period = TimetablePlan.initialScrollPeriod(nowMs())
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { proxy.scrollTo("period-\(period)", anchor: .top) }
+                withAnimation { proxy.scrollTo("period-1", anchor: .top) }
             }
         }
     }
 
-    private func block(_ item: CourseOccurrence, column: CGFloat) -> some View {
+    private func block(_ item: CourseOccurrence, column: CGFloat, row rowHeight: CGFloat) -> some View {
         let colors = TimetablePlan.color(item.course.color)
         let span = CGFloat(item.slot.endPeriod - item.slot.startPeriod + 1)
         let name = item.course.shortName.isEmpty ? item.course.name : item.course.shortName
