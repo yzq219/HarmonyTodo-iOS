@@ -83,11 +83,10 @@ struct HomeView: View {
             PhotoBackground(name: "calendar_background")
             PhotoBackground(name: "todo_background")
                 .opacity(model.tab == 0 ? 1 : 0)
-            if model.tab == 4 {
-                // The timetable grid reads better over a blurred, lighter background.
-                Rectangle().fill(.ultraThinMaterial).overlay(Palette.timetableBlurOverlay).ignoresSafeArea()
-                    .transition(.opacity).allowsHitTesting(false)
-            }
+            // The timetable grid reads better over a blurred, lighter background. It is a pre-blurred picture,
+            // so fading it in and out during a tab switch costs no live blur.
+            PhotoBackground(name: "timetable_background", overlay: Palette.timetableBlurOverlay)
+                .opacity(model.tab == 4 ? 1 : 0)
             VStack(spacing: 8) {
                 if !model.error.isEmpty {
                     Button { model.error = ""; model.foreground() } label: {

@@ -257,8 +257,12 @@ final class AppModel: ObservableObject {
     func switchTab(_ index: Int) {
         if tab == index { return }
         withAnimation(.spring(response: 0.34, dampingFraction: 0.92)) { tab = index }
-        if index == 4 { timetableOpenSignal += 1 }
-        if index == 1 { historyRevision += 1 }
+        // Reloading a page mid-slide drops frames; refresh it once the slide has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.tab == index else { return }
+            if index == 4 { self.timetableOpenSignal += 1 }
+            if index == 1 { self.historyRevision += 1 }
+        }
     }
 
     func handle(_ url: URL) {
