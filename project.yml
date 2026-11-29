@@ -47,6 +47,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSupportsIndirectInputEvents: true
         NSPhotoLibraryUsageDescription: 选择图片作为备注附件，或选择课表截图进行识别。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
         CFBundleURLTypes:
           - CFBundleURLName: com.yzq219.xixitodo
             CFBundleURLSchemes: [xixitodo]
