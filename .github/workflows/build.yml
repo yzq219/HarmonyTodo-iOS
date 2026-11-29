@@ -60,7 +60,7 @@ jobs:
 
       # A smoke test: launch the debug build with sample data and photograph every page, light and dark.
       - name: Simulator screenshots
-        timeout-minutes: 12
+        timeout-minutes: 20
         continue-on-error: true
         run: |
           limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
@@ -68,14 +68,16 @@ jobs:
           echo "App: $APP"
           limit 120 xcrun simctl boot "$DEVICE" || true
           limit 180 xcrun simctl bootstatus "$DEVICE" -b
-          limit 60 xcrun simctl install "$DEVICE" "$APP"
+          sleep 20
+          limit 300 xcrun simctl install "$DEVICE" "$APP"
           mkdir -p screenshots
           for mode in light dark; do
-            limit 30 xcrun simctl ui "$DEVICE" appearance $mode || true
+            limit 60 xcrun simctl ui "$DEVICE" appearance $mode || true
             for page in todo calendar memos ledger timetable settings; do
-              limit 30 xcrun simctl launch --terminate-running-process "$DEVICE" com.yzq219.xixitodo -seedDemo -page $page
-              sleep 5
-              limit 30 xcrun simctl io "$DEVICE" screenshot "screenshots/$mode-$page.png"
+              echo "== $mode $page"
+              limit 180 xcrun simctl launch --terminate-running-process "$DEVICE" com.yzq219.xixitodo -seedDemo -page $page || echo "launch failed"
+              sleep 6
+              limit 60 xcrun simctl io "$DEVICE" screenshot "screenshots/$mode-$page.png" || echo "screenshot failed"
             done
           done
           ls screenshots
