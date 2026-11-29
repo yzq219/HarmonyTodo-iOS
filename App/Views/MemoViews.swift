@@ -172,7 +172,26 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var pendingBackup: Backup?
     @State private var importError = ""
+    @State private var reading = false
     @State private var loaded = false
+
+    /// Large backups (images are embedded) are decoded off the main thread; the confirmation
+    /// waits until the picker has finished dismissing so it can present.
+    private func read(_ url: URL) {
+        reading = true
+        Task.detached(priority: .userInitiated) {
+            let result: Result<Backup, Error>
+            do { result = .success(try ImportService.read(url)) } catch { result = .failure(error) }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            await MainActor.run {
+                reading = false
+                switch result {
+                case .success(let backup): pendingBackup = backup
+                case .failure(let error): importError = errorText(error, "无法读取所选文件")
+                }
+            }
+        }
+    }
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -201,7 +220,11 @@ struct SettingsView: View {
             Section {
                 Button("导出 JSON") { share = model.export("json") }
                 Button("导出 CSV") { share = model.export("csv") }
-                Button("从 JSON 备份导入") { importing = true }
+                Button("从 JSON 备份导入") { importError = ""; importing = true }
+                    .disabled(reading)
+                if reading {
+                    HStack(spacing: 8) { ProgressView(); Text("正在读取备份…").foregroundStyle(Palette.textSecondary) }
+                }
                 if !importError.isEmpty { ErrorBanner(text: importError) }
             } header: {
                 Text("数据")
@@ -211,9 +234,9 @@ struct SettingsView: View {
             Section {
                 Text(version.isEmpty ? "汐汐Todo · 数据仅保存在本机" : "汐汐Todo 版本 \(version) · 数据仅保存在本机")
                     .font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                if !AppGroup.isShared {
-                    Text("未启用 App Group，桌面小组件暂时读不到数据。").font(.system(size: 12)).foregroundStyle(Palette.warning)
-                }
+                Text(AppGroup.status).font(.system(size: 12))
+                    .foregroundStyle(AppGroup.isShared ? Palette.textSecondary : Palette.warning)
+                    .textSelection(.enabled)
             }
         }
         .disabled(model.busy)
@@ -230,14 +253,14 @@ struct SettingsView: View {
             weekStart = model.settings.weekStartDay
         }
         .sheet(item: $share) { file in ShareSheet(url: file.url).ignoresSafeArea() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
-            switch result {
-            case .success(let url):
-                do { pendingBackup = try ImportService.read(url); importError = "" }
-                catch { importError = errorText(error) }
-            case .failure:
-                importError = "无法打开所选文件"
+        .sheet(isPresented: $importing) {
+            DocumentPicker(types: [.json]) { url in
+                importing = false
+                read(url)
+            } onCancel: {
+                importing = false
             }
+            .ignoresSafeArea()
         }
         .alert("导入并替换全部数据？", isPresented: Binding(get: { pendingBackup != nil }, set: { if !$0 { pendingBackup = nil } })) {
             Button("取消", role: .cancel) {}

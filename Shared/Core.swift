@@ -120,7 +120,19 @@ extension String {
     var jsLength: Int { utf16.count }
 }
 
+/// Decodes one array element, or nothing when that element is malformed.
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
 extension KeyedDecodingContainer {
+    /// An array where a malformed element is skipped instead of discarding the whole list.
+    func list<T: Decodable>(_ key: Key) -> [T] {
+        if let items = try? decodeIfPresent([Lossy<T>].self, forKey: key) { return items.compactMap { $0.value } }
+        return []
+    }
+
     /// Tolerant decoding: a missing, null or mistyped value falls back to the default.
     func value<T: Decodable>(_ key: Key, _ fallback: T) -> T {
         if let decoded = try? decodeIfPresent(T.self, forKey: key) { return decoded }
@@ -131,14 +143,51 @@ extension KeyedDecodingContainer {
 /// Where the database, images and shared preferences live. Falls back to the app's own
 /// storage when the App Group is not available (for example, signed without the entitlement).
 enum AppGroup {
-    static let identifier = "group.com.yzq219.xixitodo"
+    static let defaultIdentifier = "group.com.yzq219.xixitodo"
 
-    static var isShared: Bool {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) != nil
+    /// App Groups listed in the provisioning profile the app was signed with. The signer may use a group
+    /// name other than the default, so the app and the widget both look it up instead of assuming one.
+    static let provisioned: [String] = {
+        var bundles = [Bundle.main.bundleURL]
+        // A widget extension lives in App.app/PlugIns/X.appex; the app's own profile is two levels up.
+        if Bundle.main.bundleURL.pathExtension == "appex" {
+            bundles.append(Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
+        }
+        var result: [String] = []
+        for bundle in bundles {
+            for group in groups(inProfileAt: bundle.appendingPathComponent("embedded.mobileprovision")) where !result.contains(group) {
+                result.append(group)
+            }
+        }
+        return result
+    }()
+
+    static func groups(inProfileAt url: URL) -> [String] {
+        guard let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any] else { return [] }
+        return entitlements["com.apple.security.application-groups"] as? [String] ?? []
     }
 
+    /// The first group this signature can actually open, or nil when there is none.
+    static let identifier: String? = {
+        let candidates = provisioned.filter { !$0.contains("*") } + [defaultIdentifier]
+        return candidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
+    }()
+
+    static var isShared: Bool { identifier != nil }
+
     static var container: URL {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) ?? localContainer
+        identifier.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) } ?? localContainer
+    }
+
+    /// A short explanation for the settings page.
+    static var status: String {
+        if let identifier { return "App Group：\(identifier)" }
+        if provisioned.isEmpty { return "未启用 App Group：签名用的描述文件里没有 App Group，桌面小组件暂时读不到数据。" }
+        return "未启用 App Group：描述文件里有 \(provisioned.joined(separator: "、"))，但签名没有带上这项权限，请在签名工具里保留描述文件的权限后重签。"
     }
 
     /// The app's own storage, used when there is no App Group.
@@ -149,7 +198,7 @@ enum AppGroup {
     }
 
     static var defaults: UserDefaults {
-        isShared ? (UserDefaults(suiteName: identifier) ?? .standard) : .standard
+        identifier.flatMap { UserDefaults(suiteName: $0) } ?? .standard
     }
 }
 

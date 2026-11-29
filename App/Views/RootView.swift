@@ -26,6 +26,19 @@ struct RootView: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay {
+            if !model.progress.isEmpty {
+                ZStack {
+                    Color.black.opacity(0.35).ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        ProgressView().controlSize(.large)
+                        Text(model.progress).font(.system(size: 15)).foregroundStyle(Palette.textPrimary)
+                    }
+                    .padding(28)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
+            }
+        }
         .onOpenURL { model.handle($0) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.foreground() }
@@ -67,8 +80,9 @@ struct HomeView: View {
 
     var body: some View {
         ZStack {
-            PhotoBackground(name: model.tab == 0 ? "todo_background" : "calendar_background")
-                .animation(.easeOut(duration: 0.25), value: model.tab == 0)
+            PhotoBackground(name: "calendar_background")
+            PhotoBackground(name: "todo_background")
+                .opacity(model.tab == 0 ? 1 : 0)
             if model.tab == 4 {
                 // The timetable grid reads better over a blurred, lighter background.
                 Rectangle().fill(.ultraThinMaterial).overlay(Palette.timetableBlurOverlay).ignoresSafeArea()
@@ -92,10 +106,14 @@ struct HomeView: View {
                 if model.ready {
                     GeometryReader { geometry in
                         ZStack(alignment: .bottomTrailing) {
+                            // Only the page being left and the page being opened move; pages in between stay
+                            // hidden, so jumping from the first tab to the last is one clean slide.
                             ForEach(0..<5, id: \.self) { index in
+                                let width = geometry.size.width + 32
                                 page(index)
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .offset(x: CGFloat(index - model.tab) * (geometry.size.width + 32))
+                                    .offset(x: index == model.tab ? 0 : index < model.tab ? -width : width)
+                                    .opacity(index == model.tab || index == model.previousTab ? 1 : 0)
                                     .allowsHitTesting(index == model.tab)
                                     .accessibilityHidden(index != model.tab)
                             }

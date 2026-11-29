@@ -75,7 +75,9 @@ final class AppModel: ObservableObject {
     @Published var rows: [TaskListRow] = []
     @Published var search = "" { didSet { regroup() } }
     @Published var searchOpen = false
-    @Published var tab = 0
+    @Published var tab = 0 { willSet { if newValue != tab { previousTab = tab } } }
+    /// The tab being left, kept visible while it slides out.
+    @Published var previousTab = 0
     @Published var path: [Route] = []
     @Published var busy = false
     @Published var error = ""
@@ -92,6 +94,8 @@ final class AppModel: ObservableObject {
     @Published var toast: String?
     @Published var editorDirty = false
     @Published var pendingLink: URL?
+    /// A full-screen message for long operations such as importing a backup.
+    @Published var progress = ""
 
     private var widgetUndoable: Completion?
     private var dismissedUndoUntil = 0
@@ -249,7 +253,7 @@ final class AppModel: ObservableObject {
 
     func switchTab(_ index: Int) {
         if tab == index { return }
-        withAnimation(.easeOut(duration: 0.18)) { tab = index }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.92)) { tab = index }
         if index == 4 { timetableOpenSignal += 1 }
         if index == 1 { historyRevision += 1 }
     }
@@ -571,19 +575,27 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Writing images and records can take a few seconds for a large backup, so it runs off the main thread.
     func importBackup(_ backup: Backup) {
-        do {
-            try ImportService.apply(backup)
-            settings = SettingsStore.load()
-            showCompleted = settings.showCompleted
-            undoable = nil
-            try reload()
-            syncExternal()
-            returnHome()
-            tab = 0
-            showToast("导入完成")
-        } catch {
-            self.error = errorText(error, "导入失败")
+        if busy { return }
+        busy = true
+        progress = "正在导入备份…"
+        Task.detached(priority: .userInitiated) {
+            var failure: Error?
+            do { try ImportService.apply(backup) } catch { failure = error }
+            await MainActor.run {
+                self.busy = false
+                self.progress = ""
+                if let failure { self.error = errorText(failure, "导入失败"); return }
+                self.settings = SettingsStore.load()
+                self.showCompleted = self.settings.showCompleted
+                self.undoable = nil
+                try? self.reload()
+                self.syncExternal()
+                self.returnHome()
+                self.tab = 0
+                self.showToast("导入完成：\(backup.tasks.count) 项任务、\(backup.memos.count) 条备忘、\(backup.ledgerEntries.count) 笔记账、\(backup.courses.count) 门课")
+            }
         }
     }
 }

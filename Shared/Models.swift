@@ -357,9 +357,9 @@ extension Backup {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         format = c.value(.format, ""); schemaVersion = c.value(.schemaVersion, 0); exportedAt = c.value(.exportedAt, 0)
-        tasks = c.value(.tasks, []); memos = c.value(.memos, []); ledgerEntries = c.value(.ledgerEntries, [])
-        categories = c.value(.categories, []); completionHistory = c.value(.completionHistory, [])
-        images = c.value(.images, []); settings = c.value(.settings, AppSettings()); courses = c.value(.courses, [])
+        tasks = c.list(.tasks); memos = c.list(.memos); ledgerEntries = c.list(.ledgerEntries)
+        categories = c.list(.categories); completionHistory = c.list(.completionHistory)
+        images = c.list(.images); settings = c.value(.settings, AppSettings()); courses = c.list(.courses)
         timetable = c.value(.timetable, TimetableSettings())
     }
 }

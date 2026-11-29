@@ -1,9 +1,16 @@
 name: Build IPA
 
+# Every push only builds the unsigned IPA. Unit tests and simulator screenshots are slower and
+# run only when started by hand: Actions → Build IPA → Run workflow → tick "checks".
 on:
   push:
     branches: ["**"]
   workflow_dispatch:
+    inputs:
+      checks:
+        description: "Also run unit tests and simulator screenshots"
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -16,25 +23,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          sw_vers
-
       - name: Generate Xcode project
         run: |
+          xcodebuild -version
           brew install xcodegen
           xcodegen generate
-
-      - name: Unit tests
-        run: |
-          set -o pipefail
-          DEVICE=$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
-          echo "Simulator: $DEVICE"
-          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          xcodebuild test -project XixiTodo.xcodeproj -scheme XixiTodo -destination "id=$DEVICE" \
-            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E 'error:|Test Case .* failed|Executed|TEST (SUCCEEDED|FAILED)' || true
-          grep -q 'TEST SUCCEEDED' test.log
 
       - name: Build unsigned archive
         run: |
@@ -58,14 +51,23 @@ jobs:
           path: XixiTodo-unsigned.ipa
           retention-days: 30
 
-      # A smoke test: launch the debug build with sample data and photograph every page, light and dark.
+      - name: Unit tests
+        if: ${{ inputs.checks }}
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcodebuild test -project XixiTodo.xcodeproj -scheme XixiTodo -destination "id=$DEVICE" \
+            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E 'error:|Test Case .* failed|Executed|TEST (SUCCEEDED|FAILED)' || true
+          grep -q 'TEST SUCCEEDED' test.log
+
       - name: Simulator screenshots
+        if: ${{ inputs.checks }}
         timeout-minutes: 20
         continue-on-error: true
         run: |
           limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path '*Debug-iphonesimulator/XixiTodo.app' | head -1)
-          echo "App: $APP"
           limit 120 xcrun simctl boot "$DEVICE" || true
           limit 180 xcrun simctl bootstatus "$DEVICE" -b
           sleep 20
@@ -74,16 +76,14 @@ jobs:
           for mode in light dark; do
             limit 60 xcrun simctl ui "$DEVICE" appearance $mode || true
             for page in todo calendar memos ledger timetable settings; do
-              echo "== $mode $page"
               limit 180 xcrun simctl launch --terminate-running-process "$DEVICE" com.yzq219.xixitodo -seedDemo -page $page || echo "launch failed"
               sleep 6
               limit 60 xcrun simctl io "$DEVICE" screenshot "screenshots/$mode-$page.png" || echo "screenshot failed"
             done
           done
-          ls screenshots
 
       - name: Upload screenshots
-        if: always()
+        if: ${{ inputs.checks }}
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
