@@ -47,16 +47,19 @@ struct TodoProvider: TimelineProvider {
     // Countdown texts change over time, so the timeline precomputes the next wake-ups from the same data.
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodoEntry>) -> Void) {
         let (tasks, count) = load()
-        WidgetHeartbeat.record(pending: tasks.filter { $0.status == 0 }.count)
+        let pending = tasks.filter { $0.status == 0 }.count
+        WidgetHeartbeat.record(pending: pending, entries: 0)
         let start = nowMs()
         var time = start
         var entries: [TodoEntry] = []
-        while entries.count < 30 && time < start + 86_400_000 {
+        // WidgetKit renders every entry ahead of time; a short timeline keeps the extension well inside its memory limit.
+        while entries.count < 12 && time < start + 86_400_000 {
             let data = WidgetPlan.build(tasks, maximum: count, now: time)
             entries.append(TodoEntry(date: Clock.date(time), data: data))
             if data.nextRefreshAt <= time { break }
             time = max(data.nextRefreshAt, time + 60_000)
         }
+        WidgetHeartbeat.record(pending: pending, entries: entries.count)
         completion(Timeline(entries: entries, policy: .after(Clock.date(time))))
     }
 }
@@ -126,7 +129,7 @@ struct TodoWidgetView: View {
                     .foregroundStyle(row.overdue ? Palette.danger : Palette.textPrimary)
             }
             Spacer(minLength: 0)
-            if row.hasNote { Image("note_star").resizable().frame(width: 14, height: 14) }
+            if row.hasNote { Image(systemName: "sparkle").font(.system(size: 12)).foregroundStyle(Palette.accent) }
         }
     }
 }
@@ -224,7 +227,7 @@ struct TimetableProvider: TimelineProvider {
         let start = nowMs()
         var time = start
         var entries: [TimetableEntry] = []
-        while entries.count < 20 && time < start + 2 * 86_400_000 {
+        while entries.count < 8 && time < start + 2 * 86_400_000 {
             let data = TimetablePlan.widgetData(courses, settings, time)
             entries.append(TimetableEntry(date: Clock.date(time), data: data))
             if data.nextRefreshAt <= time { break }

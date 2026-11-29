@@ -53,16 +53,19 @@ struct RefreshWidgetsIntent: AppIntent {
 enum WidgetHeartbeat {
     private static let key = "widget_heartbeat_todo"
 
-    static func record(pending: Int) {
-        AppGroup.defaults.set([nowMs(), pending], forKey: key)
+    /// Called twice per refresh: after reading (entries 0) and after building the timeline.
+    static func record(pending: Int, entries: Int) {
+        AppGroup.defaults.set([nowMs(), pending, entries], forKey: key)
     }
 
     static var summary: String {
         guard AppGroup.isShared else { return "" }
-        guard let values = AppGroup.defaults.array(forKey: key) as? [Int], values.count == 2 else {
+        guard let values = AppGroup.defaults.array(forKey: key) as? [Int], values.count >= 2 else {
             return "待办小组件还没有刷新过。添加小组件后仍是这样，说明它和 App 不在同一个 App Group。"
         }
         let p = Clock.parts(values[0])
-        return "待办小组件上次刷新：\(p.month)月\(p.day)日 \(pad2(p.hour)):\(pad2(p.minute)):\(pad2(p.second))，读到 \(values[1]) 项待办"
+        let entries = values.count >= 3 ? values[2] : 0
+        let stage = entries > 0 ? "已生成 \(entries) 个画面" : "读完数据后没有生成画面"
+        return "待办小组件上次刷新：\(p.month)月\(p.day)日 \(pad2(p.hour)):\(pad2(p.minute)):\(pad2(p.second))，读到 \(values[1]) 项待办，\(stage)"
     }
 }
